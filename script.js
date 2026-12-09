@@ -143,8 +143,6 @@
     var telegramBtn = document.getElementById('telegram-send-btn');
     var editBtn = document.getElementById('quiz-edit-btn');
 
-    var counterRafId = null;
-
     function getLengthCategory(len) {
       if (len <= 2.5) return 'Компактная кухня или студия';
       if (len <= 4.5) return 'Стандартная кухня для квартиры';
@@ -152,18 +150,40 @@
       return 'Большой гарнитур для дома';
     }
 
+    function readCurrentLength() {
+      if (!lengthSlider) return state.length;
+      var parsed = parseFloat(lengthSlider.value);
+      if (!isNaN(parsed) && parsed > 0) {
+        state.length = parsed;
+      }
+      return state.length;
+    }
+
+    // Единая базовая сумма 2-го шага (база 45 000 ₽ × длина × коэф. планировки)
+    function getStep2BasePrice() {
+      var lengthMeters = readCurrentLength();
+      var shapeCoeff = Math.max(1.0, Number(state.shapeCoeff) || 1.0);
+      return Math.round((BASE_RATE_PER_METER * lengthMeters * shapeCoeff) / 1000) * 1000;
+    }
+
+    // Единая формула расчёта: итог всегда строится строго от суммы 2-го шага × коэф. фасадов (>= 1.0)
     function calculatePrices() {
-      var rawMin = BASE_RATE_PER_METER * state.length * state.shapeCoeff * state.materialCoeff;
-      var minPrice = Math.round(rawMin / 1000) * 1000;
+      var step2Base = getStep2BasePrice();
+      var materialCoeff = Math.max(1.0, Number(state.materialCoeff) || 1.0);
+      var minPrice = Math.max(step2Base, Math.round((step2Base * materialCoeff) / 1000) * 1000);
       var maxPrice = Math.round((minPrice * 1.2) / 1000) * 1000;
-      return { min: minPrice, max: maxPrice };
+      return {
+        step2Base: step2Base,
+        min: minPrice,
+        max: maxPrice
+      };
     }
 
     function updateSliderVisual() {
       if (!lengthSlider) return;
       var min = parseFloat(lengthSlider.min);
       var max = parseFloat(lengthSlider.max);
-      var val = parseFloat(lengthSlider.value);
+      var val = readCurrentLength();
       var percent = ((val - min) / (max - min)) * 100;
 
       lengthSlider.style.background =
@@ -173,13 +193,13 @@
         percent +
         '%, rgba(28, 25, 23, 0.16) 100%)';
 
-      state.length = val;
       if (lengthValueEl) lengthValueEl.textContent = val.toFixed(1);
       if (lengthCategoryEl) lengthCategoryEl.textContent = getLengthCategory(val);
 
-      var preview = calculatePrices();
+      // На 2-м шаге показываем чистый ориентир (до выбора фасадов на 3-м шаге)
+      var basePreview = getStep2BasePrice();
       if (previewPriceEl) {
-        previewPriceEl.textContent = 'Ориентир: от ' + formatNumber(preview.min, '\u00A0') + ' ₽';
+        previewPriceEl.textContent = 'Ориентир: от ' + formatNumber(basePreview, '\u00A0') + ' ₽';
       }
 
       updateLiveSummary();
@@ -187,7 +207,7 @@
 
     function updateLiveSummary() {
       if (!liveSummary) return;
-      liveSummary.textContent = state.shape + ' · ' + state.length.toFixed(1) + ' м';
+      liveSummary.textContent = state.shape + ' · ' + readCurrentLength().toFixed(1) + ' м';
     }
 
     function buildCalculationMessage(prices) {
@@ -206,47 +226,11 @@
       ].join('\n');
     }
 
-    function animatePriceCounter(targetMin, targetMax) {
-      if (counterRafId) {
-        window.cancelAnimationFrame(counterRafId);
-        counterRafId = null;
-      }
-
-      if (prefersReducedMotion || !resultMinEl || !resultMaxEl) {
-        if (resultMinEl) resultMinEl.textContent = formatNumber(targetMin, '\u00A0');
-        if (resultMaxEl) resultMaxEl.textContent = formatNumber(targetMax, '\u00A0');
-        return;
-      }
-
-      var duration = 600;
-      var startTime = null;
-
-      function frame(now) {
-        if (!startTime) startTime = now;
-        var progress = Math.min(1, (now - startTime) / duration);
-        var eased = 1 - Math.pow(1 - progress, 3);
-
-        var curMin = progress >= 1 ? targetMin : Math.round((targetMin * eased) / 1000) * 1000;
-        var curMax = progress >= 1 ? targetMax : Math.round((targetMax * eased) / 1000) * 1000;
-
-        resultMinEl.textContent = formatNumber(curMin, '\u00A0');
-        resultMaxEl.textContent = formatNumber(curMax, '\u00A0');
-
-        if (progress < 1) {
-          counterRafId = window.requestAnimationFrame(frame);
-        } else {
-          counterRafId = null;
-        }
-      }
-
-      resultMinEl.textContent = '0';
-      resultMaxEl.textContent = '0';
-      counterRafId = window.requestAnimationFrame(frame);
-    }
-
     function renderResult() {
       var prices = calculatePrices();
-      animatePriceCounter(prices.min, prices.max);
+
+      if (resultMinEl) resultMinEl.textContent = formatNumber(prices.min, '\u00A0');
+      if (resultMaxEl) resultMaxEl.textContent = formatNumber(prices.max, '\u00A0');
 
       if (summaryShapeEl) summaryShapeEl.textContent = state.shape;
       if (summaryLengthEl) summaryLengthEl.textContent = state.length.toFixed(1) + ' м';
@@ -340,6 +324,7 @@
 
     if (lengthSlider) {
       lengthSlider.addEventListener('input', updateSliderVisual);
+      lengthSlider.addEventListener('change', updateSliderVisual);
       updateSliderVisual();
     }
 
