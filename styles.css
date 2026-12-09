@@ -1497,9 +1497,11 @@ input {
 }
 
 .footer-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 32px;
   padding-bottom: 40px;
   border-bottom: 1px solid var(--dark-border);
 }

@@ -2,7 +2,7 @@
   'use strict';
 
   var BASE_RATE_PER_METER = 45000;
-  var TELEGRAM_BASE_URL = 'https://t.me/studio_demo?text=';
+  var TELEGRAM_BASE_URL = 'https://t.me/mars_codex?text=';
   var DEFAULT_BRAND_NAME = 'Формат';
   var activeBrandName = DEFAULT_BRAND_NAME;
 
