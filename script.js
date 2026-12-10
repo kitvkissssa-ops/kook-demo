@@ -3,11 +3,8 @@
 
   var BASE_RATE_PER_METER = 45000;
   var TELEGRAM_BASE_URL = 'https://t.me/mars_codex?text=';
-  var DEFAULT_BRAND_NAME = 'Формат';
+  var DEFAULT_BRAND_NAME = 'FORMAT';
   var activeBrandName = DEFAULT_BRAND_NAME;
-
-  var prefersReducedMotion =
-    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function formatNumber(value, separator) {
     var sep = separator || ' ';
@@ -27,14 +24,14 @@
   }
 
   /* =========================================================
-     1. Подстановка названия компании из URL ?name=...
+     1. Название студии из URL ?name=...
      ========================================================= */
   function initBrandPersonalization() {
     var customName = getCustomBrandName();
     if (!customName) return;
 
     activeBrandName = customName;
-    document.title = customName + ' — Кухни и корпусная мебель на заказ';
+    document.title = customName + ' — Кухни и интерьеры на заказ';
 
     document.querySelectorAll('[data-brand-name]').forEach(function (el) {
       el.textContent = customName;
@@ -42,12 +39,55 @@
 
     document.querySelectorAll('.brand[aria-label]').forEach(function (el) {
       var label = el.getAttribute('aria-label') || '';
-      el.setAttribute('aria-label', label.replace(/Формат/g, customName));
+      el.setAttribute('aria-label', label.replace(/FORMAT|Формат/g, customName));
     });
   }
 
+  /* Гигантское название студии на первом экране под ширину контейнера */
+  function fitHeroBrand() {
+    document.querySelectorAll('[data-fit-brand]').forEach(function (el) {
+      var box = el.parentElement;
+      if (!box) return;
+      var available = box.clientWidth;
+      if (!available) return;
+
+      el.style.fontSize = '100px';
+      var measured = el.getBoundingClientRect().width;
+      if (!measured) return;
+
+      var maxSize = window.innerWidth <= 640 ? 124 : 185;
+      var size = Math.min(maxSize, Math.floor((100 * available) / measured * 0.99));
+      el.style.fontSize = size + 'px';
+    });
+  }
+
+  function initHeroBrandFit() {
+    var lastWidth = window.innerWidth;
+    var scheduled = false;
+
+    fitHeroBrand();
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(fitHeroBrand);
+    }
+
+    window.addEventListener(
+      'resize',
+      function () {
+        if (window.innerWidth === lastWidth || scheduled) return;
+        scheduled = true;
+        window.requestAnimationFrame(function () {
+          scheduled = false;
+          lastWidth = window.innerWidth;
+          fitHeroBrand();
+        });
+      },
+      { passive: true }
+    );
+  }
+
   /* =========================================================
-     2. Липкая шапка и мобильное меню
+     2. Шапка, мобильное меню и подсветка активного раздела
      ========================================================= */
   function initHeader() {
     var header = document.getElementById('site-header');
@@ -56,24 +96,24 @@
 
     function updateHeader() {
       if (!header) return;
-      header.classList.toggle('is-scrolled', (window.scrollY || 0) > 12);
+      header.classList.toggle('is-scrolled', (window.scrollY || 0) > 24);
     }
 
     updateHeader();
     window.addEventListener('scroll', updateHeader, { passive: true });
 
-    if (!burgerBtn || !mobileMenu) return;
+    if (!burgerBtn || !mobileMenu || !header) return;
 
     function setMenuOpen(isOpen) {
       burgerBtn.setAttribute('aria-expanded', String(isOpen));
       burgerBtn.setAttribute('aria-label', isOpen ? 'Закрыть меню' : 'Открыть меню');
       mobileMenu.classList.toggle('is-open', isOpen);
       mobileMenu.setAttribute('aria-hidden', String(!isOpen));
+      header.classList.toggle('is-menu-open', isOpen);
     }
 
     burgerBtn.addEventListener('click', function () {
-      var isOpen = burgerBtn.getAttribute('aria-expanded') === 'true';
-      setMenuOpen(!isOpen);
+      setMenuOpen(burgerBtn.getAttribute('aria-expanded') !== 'true');
     });
 
     mobileMenu.querySelectorAll('a').forEach(function (link) {
@@ -100,8 +140,90 @@
     );
   }
 
+  function initScrollSpy() {
+    var links = Array.prototype.slice.call(document.querySelectorAll('.nav-link[data-nav]'));
+    var sections = Array.prototype.slice.call(document.querySelectorAll('[data-section]'));
+    var floatingBtn = document.getElementById('floating-telegram-btn');
+    if (!('IntersectionObserver' in window)) return;
+
+    var tuckedSections = { top: true, calculator: false, contacts: false };
+
+    function syncFloatingBtn() {
+      if (!floatingBtn) return;
+      var shouldTuck = tuckedSections.top || tuckedSections.calculator || tuckedSections.contacts;
+      floatingBtn.classList.toggle('is-tucked', shouldTuck);
+    }
+
+    syncFloatingBtn();
+
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          var id = entry.target.getAttribute('data-section');
+
+          if (id === 'top' || id === 'calculator' || id === 'contacts') {
+            tuckedSections[id] = entry.isIntersecting;
+            syncFloatingBtn();
+          }
+
+          if (!entry.isIntersecting) return;
+          links.forEach(function (link) {
+            link.classList.toggle('is-active', link.getAttribute('data-nav') === id);
+          });
+        });
+      },
+      { rootMargin: '-40% 0px -45% 0px' }
+    );
+
+    sections.forEach(function (section) {
+      observer.observe(section);
+    });
+
+    window.addEventListener('resize', syncFloatingBtn, { passive: true });
+  }
+
   /* =========================================================
-     3. Калькулятор стоимости (4 шага + расчёт вилки + заявка)
+     3. Плавное появление блоков (с безопасным fallback)
+     ========================================================= */
+  function initReveal() {
+    var items = Array.prototype.slice.call(document.querySelectorAll('[data-reveal]'));
+    if (!items.length) return;
+
+    function revealAll() {
+      items.forEach(function (el) {
+        el.classList.add('is-revealed');
+      });
+    }
+
+    if (!('IntersectionObserver' in window)) {
+      revealAll();
+      return;
+    }
+
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var el = entry.target;
+          var siblings = el.parentElement ? el.parentElement.querySelectorAll(':scope > [data-reveal]') : [];
+          var index = Array.prototype.indexOf.call(siblings, el);
+          el.style.transitionDelay = Math.max(0, index) * 70 + 'ms';
+          el.classList.add('is-revealed');
+          observer.unobserve(el);
+        });
+      },
+      { rootMargin: '0px 0px -6% 0px', threshold: 0.06 }
+    );
+
+    items.forEach(function (el) {
+      observer.observe(el);
+    });
+
+    window.setTimeout(revealAll, 3200);
+  }
+
+  /* =========================================================
+     4. Калькулятор стоимости (4 шага + итог + превью менеджеру)
      ========================================================= */
   function initQuiz() {
     var quizRoot = document.getElementById('quiz-app');
@@ -114,7 +236,9 @@
       length: 3.5,
       material: 'Практичный ЛДСП / Пластик',
       materialCoeff: 1.0,
-      gift: 'Мойка в подарок'
+      gift: 'Мойка в подарок',
+      channel: 'telegram',
+      phone: ''
     };
 
     var quizBody = quizRoot.querySelector('.quiz-body');
@@ -127,8 +251,10 @@
     var quizFooter = document.getElementById('quiz-footer');
     var prevBtn = document.getElementById('quiz-prev-btn');
     var nextBtn = document.getElementById('quiz-next-btn');
+    var nextLabel = document.getElementById('quiz-next-label');
     var liveSummary = document.getElementById('quiz-live-summary');
     var maxBodyHeight = 0;
+    var lastQuizWidth = window.innerWidth;
 
     var lengthSlider = document.getElementById('length-slider');
     var lengthValueEl = document.getElementById('length-value');
@@ -142,8 +268,22 @@
     var summaryMaterialEl = document.getElementById('summary-material');
     var summaryGiftEl = document.getElementById('summary-gift');
     var resultCheckGiftEl = document.getElementById('result-check-gift');
+    var phoneInput = document.getElementById('lead-phone-input');
     var telegramBtn = document.getElementById('telegram-send-btn');
+    var sendBtnLabel = document.getElementById('send-btn-label');
     var editBtn = document.getElementById('quiz-edit-btn');
+
+    var chatEl = document.getElementById('chat-preview');
+    var chatAvatarEl = document.getElementById('chat-avatar');
+    var chatStatusEl = document.getElementById('chat-status');
+    var previewShapeEl = document.getElementById('preview-shape');
+    var previewLengthEl = document.getElementById('preview-length');
+    var previewMaterialEl = document.getElementById('preview-material');
+    var previewGiftEl = document.getElementById('preview-gift');
+    var previewBudgetEl = document.getElementById('preview-budget');
+    var previewPhoneEl = document.getElementById('preview-phone');
+    var previewTimeEl = document.getElementById('preview-time');
+    var channelBtns = Array.prototype.slice.call(quizRoot.querySelectorAll('.channel-btn'));
 
     function getLengthCategory(len) {
       if (len <= 2.5) return 'Компактная кухня или студия';
@@ -161,24 +301,20 @@
       return state.length;
     }
 
-    // Единая базовая сумма 2-го шага (база 45 000 ₽ × длина × коэф. планировки)
+    // Базовая сумма 2-го шага: 45 000 ₽ × длина × коэф. планировки
     function getStep2BasePrice() {
       var lengthMeters = readCurrentLength();
       var shapeCoeff = Math.max(1.0, Number(state.shapeCoeff) || 1.0);
       return Math.round((BASE_RATE_PER_METER * lengthMeters * shapeCoeff) / 1000) * 1000;
     }
 
-    // Единая формула расчёта: итог всегда строится строго от суммы 2-го шага × коэф. фасадов (>= 1.0)
+    // Единая монотонная формула: итог строится от суммы 2-го шага × коэф. фасадов
     function calculatePrices() {
       var step2Base = getStep2BasePrice();
       var materialCoeff = Math.max(1.0, Number(state.materialCoeff) || 1.0);
       var minPrice = Math.max(step2Base, Math.round((step2Base * materialCoeff) / 1000) * 1000);
       var maxPrice = Math.round((minPrice * 1.2) / 1000) * 1000;
-      return {
-        step2Base: step2Base,
-        min: minPrice,
-        max: maxPrice
-      };
+      return { step2Base: step2Base, min: minPrice, max: maxPrice };
     }
 
     function updateSliderVisual() {
@@ -189,19 +325,12 @@
       var percent = ((val - min) / (max - min)) * 100;
 
       lengthSlider.style.background =
-        'linear-gradient(to right, #9B2C2C 0%, #9B2C2C ' +
-        percent +
-        '%, rgba(28, 25, 23, 0.16) ' +
-        percent +
-        '%, rgba(28, 25, 23, 0.16) 100%)';
+        'linear-gradient(to right, #E6D5C1 0%, #E6D5C1 ' + percent + '%, rgba(246, 242, 234, 0.16) ' + percent + '%, rgba(246, 242, 234, 0.16) 100%)';
 
       if (lengthValueEl) lengthValueEl.textContent = val.toFixed(1);
       if (lengthCategoryEl) lengthCategoryEl.textContent = getLengthCategory(val);
-
-      // На 2-м шаге показываем чистый ориентир (до выбора фасадов на 3-м шаге)
-      var basePreview = getStep2BasePrice();
       if (previewPriceEl) {
-        previewPriceEl.textContent = 'Ориентир: от ' + formatNumber(basePreview, '\u00A0') + ' ₽';
+        previewPriceEl.textContent = 'Ориентир: от ' + formatNumber(getStep2BasePrice(), '\u00A0') + ' ₽';
       }
 
       updateLiveSummary();
@@ -213,26 +342,62 @@
     }
 
     function buildCalculationMessage(prices) {
-      var minFormatted = formatNumber(prices.min, ' ');
-      var maxFormatted = formatNumber(prices.max, ' ');
-
-      return [
+      var channelName = state.channel === 'max' ? 'Max' : 'Telegram';
+      var lines = [
         'Здравствуйте! Выполнил(а) расчёт кухни на сайте «' + activeBrandName + '»:',
         '• Планировка: ' + state.shape,
         '• Примерная длина: ' + state.length.toFixed(1) + ' м',
         '• Материал фасадов: ' + state.material,
-        '• Предварительная стоимость: от ' + minFormatted + ' ₽ до ' + maxFormatted + ' ₽',
+        '• Предварительная стоимость: от ' + formatNumber(prices.min, ' ') + ' ₽ до ' + formatNumber(prices.max, ' ') + ' ₽',
         '• Выбранный подарок: ' + state.gift,
-        '',
-        'Подскажите, когда удобно согласовать бесплатный замер и 3D-проект?'
-      ].join('\n');
+        '• Удобный мессенджер: ' + channelName
+      ];
+
+      if (state.phone) {
+        lines.push('• Телефон для связи: ' + state.phone);
+      }
+
+      lines.push('');
+      lines.push('Пришлите, пожалуйста, подробную смету и варианты для бесплатного 3D-проекта.');
+      return lines.join('\n');
+    }
+
+    function syncMessengerLink() {
+      if (!telegramBtn) return;
+      var prices = calculatePrices();
+      telegramBtn.setAttribute('href', TELEGRAM_BASE_URL + encodeURIComponent(buildCalculationMessage(prices)));
+    }
+
+    function renderPhonePreview() {
+      if (previewPhoneEl) {
+        previewPhoneEl.textContent = state.phone || 'не указан (можно дописать в чате)';
+      }
+      syncMessengerLink();
+    }
+
+    function renderChannel() {
+      var isMax = state.channel === 'max';
+      if (chatEl) chatEl.setAttribute('data-channel', state.channel);
+      if (chatAvatarEl) chatAvatarEl.textContent = isMax ? 'MAX' : 'TG';
+      if (chatStatusEl) chatStatusEl.textContent = isMax ? 'Входящее в Max · только что' : 'Входящее в Telegram · только что';
+      if (sendBtnLabel) sendBtnLabel.textContent = isMax ? 'Получить смету в Max' : 'Получить смету в Telegram';
+
+      channelBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-channel') === state.channel;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+
+      syncMessengerLink();
     }
 
     function renderResult() {
       var prices = calculatePrices();
+      var minText = formatNumber(prices.min, '\u00A0');
+      var maxText = formatNumber(prices.max, '\u00A0');
 
-      if (resultMinEl) resultMinEl.textContent = formatNumber(prices.min, '\u00A0');
-      if (resultMaxEl) resultMaxEl.textContent = formatNumber(prices.max, '\u00A0');
+      if (resultMinEl) resultMinEl.textContent = minText;
+      if (resultMaxEl) resultMaxEl.textContent = maxText;
 
       if (summaryShapeEl) summaryShapeEl.textContent = state.shape;
       if (summaryLengthEl) summaryLengthEl.textContent = state.length.toFixed(1) + ' м';
@@ -240,10 +405,19 @@
       if (summaryGiftEl) summaryGiftEl.textContent = state.gift;
       if (resultCheckGiftEl) resultCheckGiftEl.textContent = state.gift;
 
-      if (telegramBtn) {
-        var text = buildCalculationMessage(prices);
-        telegramBtn.setAttribute('href', TELEGRAM_BASE_URL + encodeURIComponent(text));
+      if (previewShapeEl) previewShapeEl.textContent = state.shape;
+      if (previewLengthEl) previewLengthEl.textContent = state.length.toFixed(1) + ' м';
+      if (previewMaterialEl) previewMaterialEl.textContent = state.material;
+      if (previewGiftEl) previewGiftEl.textContent = state.gift;
+      if (previewBudgetEl) previewBudgetEl.textContent = 'от ' + minText + ' ₽ до ' + maxText + ' ₽';
+
+      if (previewTimeEl) {
+        var now = new Date();
+        previewTimeEl.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       }
+
+      renderPhonePreview();
+      renderChannel();
     }
 
     function updateStepTabs(targetStep) {
@@ -259,6 +433,7 @@
       });
     }
 
+    // Фиксация минимальной высоты тела квиза (защита от скачков скролла на мобильных)
     function lockQuizBodyMinHeight() {
       if (!quizBody) return;
       var currentHeight = quizBody.offsetHeight;
@@ -269,8 +444,6 @@
     }
 
     function renderStep(targetStep) {
-      // Фиксируем минимальную высоту контейнера до скрытия текущего шага,
-      // чтобы уменьшение контента не сдвигало скролл вниз на мобильных
       lockQuizBodyMinHeight();
 
       state.step = targetStep;
@@ -300,7 +473,7 @@
         if (progressBar) progressBar.setAttribute('aria-valuenow', String(pct));
         if (quizFooter) quizFooter.hidden = false;
         if (prevBtn) prevBtn.disabled = stepNum <= 1;
-        if (nextBtn) nextBtn.textContent = stepNum === 4 ? 'Показать расчёт' : 'Далее';
+        if (nextLabel) nextLabel.textContent = stepNum === 4 ? 'Показать расчёт' : 'Далее';
         if (stepNum === 2) updateSliderVisual();
       }
     }
@@ -337,6 +510,23 @@
       });
     });
 
+    channelBtns.forEach(function (btn) {
+      btn.addEventListener('click', function (event) {
+        event.preventDefault();
+        state.channel = btn.getAttribute('data-channel') === 'max' ? 'max' : 'telegram';
+        renderChannel();
+      });
+    });
+
+    if (phoneInput) {
+      var handlePhoneChange = function () {
+        state.phone = phoneInput.value.replace(/\s+/g, ' ').trim();
+        renderPhonePreview();
+      };
+      phoneInput.addEventListener('input', handlePhoneChange);
+      phoneInput.addEventListener('change', handlePhoneChange);
+    }
+
     if (lengthSlider) {
       lengthSlider.addEventListener('input', updateSliderVisual);
       lengthSlider.addEventListener('change', updateSliderVisual);
@@ -368,10 +558,12 @@
       });
     }
 
+    // Сбрасываем minHeight только при реальном изменении ширины экрана
     window.addEventListener(
       'resize',
       function () {
-        if (!quizBody) return;
+        if (!quizBody || window.innerWidth === lastQuizWidth) return;
+        lastQuizWidth = window.innerWidth;
         maxBodyHeight = 0;
         quizBody.style.minHeight = '';
       },
@@ -383,9 +575,9 @@
   }
 
   /* =========================================================
-     4. Галерея проектов (адаптация сетки под 3/4 фото + лайтбокс)
+     5. Лайтбокс для примеров работ
      ========================================================= */
-  function initGalleryAndLightbox() {
+  function initLightbox() {
     var grid = document.getElementById('projects-grid');
     var lightbox = document.getElementById('lightbox');
     if (!grid || !lightbox) return;
@@ -401,61 +593,29 @@
     var activeIndex = 0;
     var lastFocusedEl = null;
 
-    function syncGridLayout() {
-      var visibleCount = grid.querySelectorAll('[data-project-card]:not([hidden])').length;
-      grid.classList.toggle('is-editorial-3', visibleCount === 3);
+    function getProjects() {
+      return Array.prototype.slice.call(grid.querySelectorAll('[data-project-card]')).map(function (card) {
+        var img = card.querySelector('img');
+        var title = card.querySelector('.project-title');
+        var specs = card.querySelector('.project-specs');
+        var price = card.querySelector('.project-price');
+        var term = card.querySelector('.project-term');
+        return {
+          card: card,
+          src: img ? img.currentSrc || img.getAttribute('src') : '',
+          alt: img ? img.getAttribute('alt') : '',
+          title: title ? title.textContent.trim() : '',
+          meta: [specs ? specs.textContent.trim() : '', term ? term.textContent.trim() : ''].filter(Boolean).join(' · '),
+          price: price ? price.textContent.trim() : ''
+        };
+      });
     }
 
-    function hideCard(imgEl) {
-      window.studioHideMissingCard(imgEl);
-      syncGridLayout();
-    }
-
-    grid.querySelectorAll('[data-project-card] img').forEach(function (img) {
-      if (img.complete && img.naturalWidth === 0) {
-        hideCard(img);
-      } else {
-        img.addEventListener('error', function () {
-          hideCard(img);
-        });
-      }
-    });
-
-    syncGridLayout();
-
-    function getVisibleProjects() {
-      var cards = Array.prototype.slice.call(grid.querySelectorAll('[data-project-card]'));
-      return cards
-        .filter(function (card) {
-          return !card.hidden && card.dataset.missing !== 'true';
-        })
-        .map(function (card) {
-          var img = card.querySelector('img');
-          var title = card.querySelector('.project-title');
-          var specs = Array.prototype.slice.call(card.querySelectorAll('.project-specs dd'));
-          var price = card.querySelector('.project-price');
-          return {
-            card: card,
-            src: img ? img.getAttribute('src') : '',
-            alt: img ? img.getAttribute('alt') : '',
-            title: title ? title.textContent.trim() : '',
-            meta: specs
-              .map(function (el) {
-                return el.textContent.trim();
-              })
-              .join(' · '),
-            price: price ? price.textContent.trim() : ''
-          };
-        });
-    }
-
-    function renderLightboxItem(index) {
-      var items = getVisibleProjects();
+    function renderItem(index) {
+      var items = getProjects();
       if (!items.length) return;
-
       activeIndex = (index + items.length) % items.length;
       var item = items[activeIndex];
-
       if (lightboxImg) {
         lightboxImg.src = item.src;
         lightboxImg.alt = item.alt;
@@ -463,24 +623,18 @@
       if (lightboxTitle) lightboxTitle.textContent = item.title;
       if (lightboxMeta) lightboxMeta.textContent = item.meta;
       if (lightboxPrice) lightboxPrice.textContent = item.price;
-
-      var multiple = items.length > 1;
-      if (prevBtn) prevBtn.hidden = !multiple;
-      if (nextBtn) nextBtn.hidden = !multiple;
     }
 
     function openLightbox(card) {
-      var items = getVisibleProjects();
-      var idx = items.findIndex(function (item) {
+      var idx = getProjects().findIndex(function (item) {
         return item.card === card;
       });
       if (idx === -1) return;
-
       lastFocusedEl = document.activeElement;
-      renderLightboxItem(idx);
+      renderItem(idx);
       lightbox.hidden = false;
       document.body.style.overflow = 'hidden';
-      if (closeBtn) closeBtn.focus();
+      if (closeBtn) closeBtn.focus({ preventScroll: true });
     }
 
     function closeLightbox() {
@@ -488,7 +642,7 @@
       lightbox.hidden = true;
       document.body.style.overflow = '';
       if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
-        lastFocusedEl.focus();
+        lastFocusedEl.focus({ preventScroll: true });
       }
     }
 
@@ -503,35 +657,24 @@
     lightbox.querySelectorAll('[data-lightbox-close]').forEach(function (el) {
       el.addEventListener('click', closeLightbox);
     });
-
-    if (prevBtn) {
-      prevBtn.addEventListener('click', function () {
-        renderLightboxItem(activeIndex - 1);
-      });
-    }
-
-    if (nextBtn) {
-      nextBtn.addEventListener('click', function () {
-        renderLightboxItem(activeIndex + 1);
-      });
-    }
+    if (prevBtn) prevBtn.addEventListener('click', function () { renderItem(activeIndex - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { renderItem(activeIndex + 1); });
 
     document.addEventListener('keydown', function (event) {
       if (lightbox.hidden) return;
-      if (event.key === 'Escape') {
-        closeLightbox();
-      } else if (event.key === 'ArrowLeft') {
-        renderLightboxItem(activeIndex - 1);
-      } else if (event.key === 'ArrowRight') {
-        renderLightboxItem(activeIndex + 1);
-      }
+      if (event.key === 'Escape') closeLightbox();
+      else if (event.key === 'ArrowLeft') renderItem(activeIndex - 1);
+      else if (event.key === 'ArrowRight') renderItem(activeIndex + 1);
     });
   }
 
   document.addEventListener('DOMContentLoaded', function () {
     initBrandPersonalization();
+    initHeroBrandFit();
     initHeader();
+    initScrollSpy();
+    initReveal();
     initQuiz();
-    initGalleryAndLightbox();
+    initLightbox();
   });
 })();
