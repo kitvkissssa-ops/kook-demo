@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <link rel="preload" as="image" href="img/hero.jpg">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Перейти к содержанию</a>
@@ -25,12 +25,12 @@
     <div class="container header-inner">
       <a href="#top" class="brand" aria-label="FORMAT — на главную">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter">
-            <polygon points="18,3 31,10.5 31,25.5 18,33 5,25.5 5,10.5"/>
-            <polyline points="5,10.5 18,18 31,10.5"/>
-            <line x1="18" y1="18" x2="18" y2="33"/>
-            <polyline points="11.5,14.2 11.5,24.8 18,28.5"/>
-            <line x1="18" y1="23.5" x2="25.5" y2="19.2"/>
+          <svg viewBox="0 0 36 36" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter">
+            <polygon points="18,4 30,11 30,25 18,32 6,25 6,11"/>
+            <polyline points="6,11 18,18 30,11"/>
+            <line x1="18" y1="18" x2="18" y2="32"/>
+            <polyline points="12,14.5 12,24.5 18,28"/>
+            <line x1="18" y1="23.5" x2="25" y2="19.5"/>
           </svg>
         </span>
         <span class="brand-text">
@@ -92,18 +92,16 @@
           <p class="hero-brand" aria-hidden="true">
             <span class="hero-brand-text" data-brand-name data-fit-brand>FORMAT</span>
           </p>
-          <p class="hero-tagline">Кухни и интерьеры на заказ <span aria-hidden="true">·</span> собственное производство</p>
         </div>
 
         <div class="hero-bottom">
           <div class="hero-offer">
             <h1 class="hero-title">
-              Узнайте точную цену кухни<br class="br-desktop">
-              под ваши размеры за&nbsp;45&nbsp;секунд —<br class="br-desktop">
-              без выезда замерщика и&nbsp;навязчивых звонков
+              Рассчитайте точную цену<br class="br-desktop">
+              кухни за&nbsp;45&nbsp;секунд
             </h1>
             <div class="hero-offer-bar">
-              <p class="hero-text">Выберите планировку, длину и&nbsp;материал фасадов — сразу покажем реальный бюджет и&nbsp;подготовим готовую заявку в&nbsp;мессенджер.</p>
+              <p class="hero-text">Без выезда замерщика и&nbsp;навязчивых звонков</p>
               <div class="hero-actions">
                 <a href="#calculator" class="pill-btn pill-btn--lg">
                   <span>Рассчитать стоимость</span>
@@ -111,25 +109,9 @@
                     <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
                   </span>
                 </a>
-                <span class="hero-rate">от 45&nbsp;000&nbsp;₽ за&nbsp;п.м.</span>
               </div>
             </div>
           </div>
-
-          <ul class="hero-stats" aria-label="Главные преимущества">
-            <li class="glass-card">
-              <span class="glass-value">Честная смета</span>
-              <span class="glass-label">без скрытых доплат после замера</span>
-            </li>
-            <li class="glass-card">
-              <span class="glass-value">3D-проект бесплатно</span>
-              <span class="glass-label">увидите кухню до заключения договора</span>
-            </li>
-            <li class="glass-card">
-              <span class="glass-value">Срок от 14 дней</span>
-              <span class="glass-label">собственное производство без посредников</span>
-            </li>
-          </ul>
         </div>
       </div>
     </section>
@@ -427,12 +409,7 @@
             <p class="kicker">Примеры работ</p>
             <h2 class="section-title" id="projects-heading">Три планировки с&nbsp;реальными ценами и&nbsp;сроками</h2>
           </div>
-          <a href="#calculator" class="pill-btn pill-btn--dark">
-            <span>Рассчитать похожую</span>
-            <span class="pill-arrow" aria-hidden="true">
-              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
-            </span>
-          </a>
+          <p class="section-lead">Выберите подходящую конфигурацию — мы сразу подставим её в&nbsp;калькулятор для расчёта под ваши размеры.</p>
         </div>
 
         <div class="projects-grid" id="projects-grid">
@@ -448,6 +425,7 @@
                 <span class="project-price">от 265&nbsp;000&nbsp;₽</span>
                 <span class="project-term">Срок — 18&nbsp;дней</span>
               </div>
+              <button type="button" class="project-select-btn" data-select-shape="Прямая">Выбрать эту планировку</button>
             </div>
           </article>
 
@@ -463,6 +441,7 @@
                 <span class="project-price">от 290&nbsp;000&nbsp;₽</span>
                 <span class="project-term">Срок — 21&nbsp;день</span>
               </div>
+              <button type="button" class="project-select-btn" data-select-shape="Угловая">Выбрать эту планировку</button>
             </div>
           </article>
 
@@ -478,6 +457,7 @@
                 <span class="project-price">от 445&nbsp;000&nbsp;₽</span>
                 <span class="project-term">Срок — 28&nbsp;дней</span>
               </div>
+              <button type="button" class="project-select-btn" data-select-shape="П-образная">Выбрать эту планировку</button>
             </div>
           </article>
         </div>
@@ -560,12 +540,12 @@
         <div class="footer-bottom">
           <a href="#top" class="brand brand--footer" aria-label="FORMAT — наверх">
             <span class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter">
-                <polygon points="18,3 31,10.5 31,25.5 18,33 5,25.5 5,10.5"/>
-                <polyline points="5,10.5 18,18 31,10.5"/>
-                <line x1="18" y1="18" x2="18" y2="33"/>
-                <polyline points="11.5,14.2 11.5,24.8 18,28.5"/>
-                <line x1="18" y1="23.5" x2="25.5" y2="19.2"/>
+              <svg viewBox="0 0 36 36" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter">
+                <polygon points="18,4 30,11 30,25 18,32 6,25 6,11"/>
+                <polyline points="6,11 18,18 30,11"/>
+                <line x1="18" y1="18" x2="18" y2="32"/>
+                <polyline points="12,14.5 12,24.5 18,28"/>
+                <line x1="18" y1="23.5" x2="25" y2="19.5"/>
               </svg>
             </span>
             <span class="brand-text">
@@ -606,6 +586,6 @@
     </div>
   </div>
 
-  <script src="script.js?v=14" defer></script>
+  <script src="script.js?v=17" defer></script>
 </body>
 </html>

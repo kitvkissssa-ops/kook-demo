@@ -219,14 +219,6 @@ button {
   color: var(--text);
 }
 
-.pill-arrow svg {
-  transition: transform 240ms var(--ease);
-}
-
-.pill-btn:hover .pill-arrow svg {
-  transform: translateX(2px);
-}
-
 .pill-btn--lg {
   min-height: 62px;
   padding: 7px 7px 7px 30px;
@@ -353,8 +345,22 @@ button {
 }
 
 .brand-mark {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 0;
+  overflow: visible;
   color: #E6D5C1;
+}
+
+.brand-mark svg {
+  display: block;
+  width: 36px;
+  height: 36px;
+  overflow: visible;
 }
 
 .brand-text {
@@ -494,6 +500,7 @@ button {
    ========================================================= */
 .hero {
   overflow: hidden;
+  overflow-x: hidden;
   isolation: isolate;
   justify-content: stretch;
   background: #0D0D0D;
@@ -534,14 +541,21 @@ button {
   flex-direction: column;
   justify-content: space-between;
   gap: 24px;
-  padding-top: calc(var(--header-h) + 14px);
-  padding-bottom: 36px;
+  padding-top: calc(var(--header-h) + 20px);
+  padding-bottom: 56px;
+}
+
+.hero-top {
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .hero-brand {
   display: block;
   width: 100%;
+  max-width: 100%;
   margin: 0;
+  overflow: hidden;
   line-height: 0.84;
   text-align: center;
 }
@@ -587,9 +601,9 @@ button {
   margin: 0;
   max-width: 100%;
   font-family: var(--font-serif);
-  font-size: clamp(36px, 3.2vw, 48px);
+  font-size: clamp(38px, 3.9vw, 60px);
   font-weight: 500;
-  line-height: 1.08;
+  line-height: 1.06;
   letter-spacing: -0.01em;
   color: #FFFFFF;
 }
@@ -604,10 +618,10 @@ button {
 
 .hero-text {
   margin: 0;
-  max-width: 560px;
-  font-size: 18px;
-  line-height: 1.55;
-  color: rgba(246, 242, 234, 0.88);
+  max-width: 600px;
+  font-size: 19px;
+  line-height: 1.5;
+  color: rgba(246, 242, 234, 0.9);
 }
 
 .hero-actions {
@@ -618,10 +632,9 @@ button {
 }
 
 .hero-rate {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--sand);
 }
 
@@ -641,17 +654,22 @@ button {
   gap: 4px;
   padding: 18px 24px;
   border: 1px solid rgba(230, 213, 193, 0.24);
-  border-radius: 18px;
+  border-radius: 16px;
   background: rgba(22, 22, 20, 0.72);
   box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.6);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
+.glass-card--compact {
+  padding: 16px 22px;
+  text-align: center;
+}
+
 .glass-value {
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
   letter-spacing: -0.01em;
   color: #FFFFFF;
 }
@@ -802,6 +820,7 @@ button {
 .option-grid {
   display: grid;
   gap: 16px;
+  overflow-anchor: none;
 }
 
 .option-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1603,6 +1622,30 @@ button {
   color: var(--sand);
 }
 
+.project-select-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 16px;
+  padding: 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--beige);
+  font-size: 15.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 220ms ease-out, color 220ms ease-out, border-color 220ms ease-out;
+}
+
+.project-select-btn:hover {
+  background: var(--beige);
+  border-color: var(--beige);
+  color: var(--ink);
+}
+
 /* =========================================================
    4. КАК МЫ РАБОТАЕМ (100vh)
    ========================================================= */
@@ -1916,13 +1959,13 @@ button {
    ========================================================= */
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(24px);
-  transition: opacity 680ms var(--ease), transform 680ms var(--ease);
+  transform: translateY(16px);
+  transition: opacity 0.6s ease-out, transform 0.6s ease-out;
 }
 
 .js [data-reveal].is-revealed {
   opacity: 1;
-  transform: none;
+  transform: translateY(0);
 }
 
 /* =========================================================
@@ -2038,21 +2081,31 @@ button {
   }
 
   /* Hero */
+  .hero {
+    min-height: 100svh;
+    overflow-x: hidden;
+  }
+
   .hero-inner {
     gap: 28px;
-    padding-top: calc(var(--header-h) + 16px);
-    padding-bottom: 28px;
+    padding-top: calc(var(--header-h) + 20px);
+    padding-bottom: 36px;
+  }
+
+  .hero-brand-text {
+    font-size: clamp(36px, 13vw, 68px);
+    letter-spacing: -0.02em;
   }
 
   .hero-tagline {
     margin-top: 8px;
     font-size: 11px;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.22em;
   }
 
   .hero-title {
-    font-size: 30px;
-    line-height: 1.12;
+    font-size: 34px;
+    line-height: 1.1;
   }
 
   .hero-offer-bar {
@@ -2075,21 +2128,25 @@ button {
   }
 
   .hero-rate {
-    font-size: 13px;
+    font-size: 15px;
   }
 
   .hero-stats {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
   }
 
   .glass-card {
-    padding: 14px 16px;
+    padding: 13px 16px;
     border-radius: 14px;
   }
 
+  .glass-card--compact {
+    text-align: left;
+  }
+
   .glass-value {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   .glass-label {

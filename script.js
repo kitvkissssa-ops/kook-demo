@@ -51,13 +51,21 @@
       var available = box.clientWidth;
       if (!available) return;
 
+      var isMobile = window.innerWidth <= 640;
       el.style.fontSize = '100px';
       var measured = el.getBoundingClientRect().width;
       if (!measured) return;
 
-      var maxSize = window.innerWidth <= 640 ? 124 : 185;
-      var size = Math.min(maxSize, Math.floor((100 * available) / measured * 0.99));
+      var maxSize = isMobile ? 76 : 185;
+      var fillRatio = isMobile ? 0.92 : 0.98;
+      var size = Math.max(24, Math.min(maxSize, Math.floor((100 * available * fillRatio) / measured)));
       el.style.fontSize = size + 'px';
+
+      // Дополнительная страховка на 375px: гарантируем, что текст не вылезает за пределы блока
+      while (size > 20 && el.getBoundingClientRect().width > available - 2) {
+        size -= 2;
+        el.style.fontSize = size + 'px';
+      }
     });
   }
 
@@ -146,11 +154,15 @@
     var floatingBtn = document.getElementById('floating-telegram-btn');
     if (!('IntersectionObserver' in window)) return;
 
-    var tuckedSections = { top: true, calculator: false, contacts: false };
+    var tuckedSections = { top: true, calculator: false, projects: false, contacts: false };
 
     function syncFloatingBtn() {
       if (!floatingBtn) return;
-      var shouldTuck = tuckedSections.top || tuckedSections.calculator || tuckedSections.contacts;
+      var shouldTuck =
+        tuckedSections.top ||
+        tuckedSections.calculator ||
+        tuckedSections.projects ||
+        tuckedSections.contacts;
       floatingBtn.classList.toggle('is-tucked', shouldTuck);
     }
 
@@ -161,7 +173,7 @@
         entries.forEach(function (entry) {
           var id = entry.target.getAttribute('data-section');
 
-          if (id === 'top' || id === 'calculator' || id === 'contacts') {
+          if (id === 'top' || id === 'calculator' || id === 'projects' || id === 'contacts') {
             tuckedSections[id] = entry.isIntersecting;
             syncFloatingBtn();
           }
@@ -478,9 +490,27 @@
       }
     }
 
+    function focusWithoutScroll(el) {
+      if (!el || typeof el.focus !== 'function') return;
+      try {
+        el.focus({ preventScroll: true });
+      } catch (err) {
+        // Игнорируем в старых браузерах без поддержки preventScroll
+      }
+    }
+
+    function preventFocusJump(el) {
+      if (!el) return;
+      el.addEventListener('mousedown', function (event) {
+        event.preventDefault();
+      });
+    }
+
     quizRoot.querySelectorAll('.option-card').forEach(function (card) {
+      preventFocusJump(card);
       card.addEventListener('click', function (event) {
         event.preventDefault();
+        focusWithoutScroll(card);
         var field = card.getAttribute('data-field');
         var value = card.getAttribute('data-value');
         var coeffAttr = card.getAttribute('data-coeff');
@@ -511,8 +541,10 @@
     });
 
     channelBtns.forEach(function (btn) {
+      preventFocusJump(btn);
       btn.addEventListener('click', function (event) {
         event.preventDefault();
+        focusWithoutScroll(btn);
         state.channel = btn.getAttribute('data-channel') === 'max' ? 'max' : 'telegram';
         renderChannel();
       });
@@ -534,8 +566,10 @@
     }
 
     if (prevBtn) {
+      preventFocusJump(prevBtn);
       prevBtn.addEventListener('click', function (event) {
         event.preventDefault();
+        focusWithoutScroll(prevBtn);
         if (typeof state.step === 'number' && state.step > 1) {
           renderStep(state.step - 1);
         }
@@ -543,8 +577,10 @@
     }
 
     if (nextBtn) {
+      preventFocusJump(nextBtn);
       nextBtn.addEventListener('click', function (event) {
         event.preventDefault();
+        focusWithoutScroll(nextBtn);
         if (typeof state.step === 'number') {
           renderStep(state.step < 4 ? state.step + 1 : 'result');
         }
@@ -552,8 +588,10 @@
     }
 
     if (editBtn) {
+      preventFocusJump(editBtn);
       editBtn.addEventListener('click', function (event) {
         event.preventDefault();
+        focusWithoutScroll(editBtn);
         renderStep(1);
       });
     }
@@ -569,6 +607,40 @@
       },
       { passive: true }
     );
+
+    // Внешние кнопки «Выбрать эту планировку» из карточек примеров работ
+    var calcSection = document.getElementById('calculator');
+    var prefersReducedMotion =
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    document.querySelectorAll('[data-select-shape]').forEach(function (trigger) {
+      trigger.addEventListener('click', function (event) {
+        event.preventDefault();
+        var targetShape = trigger.getAttribute('data-select-shape');
+        if (!targetShape) return;
+
+        var shapeCards = quizRoot.querySelectorAll('.option-card[data-field="shape"]');
+        shapeCards.forEach(function (card) {
+          var isMatch = card.getAttribute('data-value') === targetShape;
+          card.classList.toggle('is-selected', isMatch);
+          card.setAttribute('aria-checked', String(isMatch));
+          if (isMatch) {
+            state.shape = targetShape;
+            state.shapeCoeff = parseFloat(card.getAttribute('data-coeff')) || 1.0;
+          }
+        });
+
+        updateSliderVisual();
+        renderStep(1);
+
+        if (calcSection && typeof calcSection.scrollIntoView === 'function') {
+          calcSection.scrollIntoView({
+            behavior: prefersReducedMotion ? 'auto' : 'smooth',
+            block: 'start'
+          });
+        }
+      });
+    });
 
     updateLiveSummary();
     renderStep(1);
