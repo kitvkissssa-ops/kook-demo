@@ -117,6 +117,7 @@
       gift: 'Мойка в подарок'
     };
 
+    var quizBody = quizRoot.querySelector('.quiz-body');
     var steps = Array.prototype.slice.call(quizRoot.querySelectorAll('.quiz-step'));
     var stepTabs = Array.prototype.slice.call(quizRoot.querySelectorAll('.step-tab'));
     var stepLabel = document.getElementById('quiz-step-label');
@@ -127,6 +128,7 @@
     var prevBtn = document.getElementById('quiz-prev-btn');
     var nextBtn = document.getElementById('quiz-next-btn');
     var liveSummary = document.getElementById('quiz-live-summary');
+    var maxBodyHeight = 0;
 
     var lengthSlider = document.getElementById('length-slider');
     var lengthValueEl = document.getElementById('length-value');
@@ -257,7 +259,20 @@
       });
     }
 
+    function lockQuizBodyMinHeight() {
+      if (!quizBody) return;
+      var currentHeight = quizBody.offsetHeight;
+      if (currentHeight > maxBodyHeight) {
+        maxBodyHeight = currentHeight;
+        quizBody.style.minHeight = maxBodyHeight + 'px';
+      }
+    }
+
     function renderStep(targetStep) {
+      // Фиксируем минимальную высоту контейнера до скрытия текущего шага,
+      // чтобы уменьшение контента не сдвигало скролл вниз на мобильных
+      lockQuizBodyMinHeight();
+
       state.step = targetStep;
       var isResult = targetStep === 'result';
 
@@ -291,7 +306,8 @@
     }
 
     quizRoot.querySelectorAll('.option-card').forEach(function (card) {
-      card.addEventListener('click', function () {
+      card.addEventListener('click', function (event) {
+        event.preventDefault();
         var field = card.getAttribute('data-field');
         var value = card.getAttribute('data-value');
         var coeffAttr = card.getAttribute('data-coeff');
@@ -317,7 +333,6 @@
           state.gift = value;
         }
 
-        updateSliderVisual();
         updateLiveSummary();
       });
     });
@@ -329,7 +344,8 @@
     }
 
     if (prevBtn) {
-      prevBtn.addEventListener('click', function () {
+      prevBtn.addEventListener('click', function (event) {
+        event.preventDefault();
         if (typeof state.step === 'number' && state.step > 1) {
           renderStep(state.step - 1);
         }
@@ -337,7 +353,8 @@
     }
 
     if (nextBtn) {
-      nextBtn.addEventListener('click', function () {
+      nextBtn.addEventListener('click', function (event) {
+        event.preventDefault();
         if (typeof state.step === 'number') {
           renderStep(state.step < 4 ? state.step + 1 : 'result');
         }
@@ -345,10 +362,21 @@
     }
 
     if (editBtn) {
-      editBtn.addEventListener('click', function () {
+      editBtn.addEventListener('click', function (event) {
+        event.preventDefault();
         renderStep(1);
       });
     }
+
+    window.addEventListener(
+      'resize',
+      function () {
+        if (!quizBody) return;
+        maxBodyHeight = 0;
+        quizBody.style.minHeight = '';
+      },
+      { passive: true }
+    );
 
     updateLiveSummary();
     renderStep(1);

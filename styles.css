@@ -60,6 +60,7 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--header-height) + 16px);
   -webkit-text-size-adjust: 100%;
+  overflow-anchor: none;
 }
 
 body {
@@ -71,7 +72,12 @@ body {
   background-color: var(--bg);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-anchor: none;
+}
+
+main {
+  overflow-anchor: none;
 }
 
 img {
@@ -597,6 +603,7 @@ input {
    ========================================================= */
 .calculator-section {
   border-top: 1px solid var(--border);
+  overflow-anchor: none;
 }
 
 .quiz-panel {
@@ -605,6 +612,7 @@ input {
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
+  overflow-anchor: none;
 }
 
 .quiz-header {
@@ -683,20 +691,24 @@ input {
 
 .quiz-body {
   padding: 32px;
+  min-height: 360px;
+  overflow-anchor: none;
+}
+
+.quiz-step {
+  overflow-anchor: none;
 }
 
 .quiz-step.is-active {
-  animation: stepFade 240ms var(--ease) both;
+  animation: stepFade 200ms var(--ease) both;
 }
 
 @keyframes stepFade {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -1078,6 +1090,7 @@ input {
   padding: 20px 32px;
   border-top: 1px solid var(--border);
   background-color: var(--surface);
+  overflow-anchor: none;
 }
 
 .quiz-live-hint {
@@ -1202,6 +1215,7 @@ input {
    ========================================================= */
 .projects-section {
   background-color: var(--bg);
+  overflow-anchor: none;
 }
 
 .projects-grid {
