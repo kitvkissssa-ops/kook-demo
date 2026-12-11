@@ -459,6 +459,80 @@
       renderResult();
     }
 
+    function parseGvizTable(parsed) {
+      if (!parsed || parsed.status === 'error') return null;
+      var rows = parsed.table && Array.isArray(parsed.table.rows) ? parsed.table.rows : [];
+      var sheetPrices = {};
+
+      rows.forEach(function (row) {
+        var cells = row && Array.isArray(row.c) ? row.c : [];
+        var keyCell = cells[0];
+        var labelCell = cells[1];
+        var priceCell = cells[2];
+
+        var rawKey = keyCell && keyCell.v != null ? String(keyCell.v).trim().toLowerCase() : '';
+        if (!rawKey) return;
+
+        var rawPrice =
+          priceCell && priceCell.v != null
+            ? priceCell.v
+            : priceCell && priceCell.f != null
+              ? priceCell.f
+              : '';
+        var numericPrice = parseNumericPrice(rawPrice);
+        if (!isFinite(numericPrice)) return;
+
+        var labelText = labelCell && labelCell.v != null ? String(labelCell.v).trim() : '';
+        sheetPrices[rawKey] = {
+          label: labelText,
+          price: numericPrice
+        };
+      });
+
+      return Object.keys(sheetPrices).length > 0 ? sheetPrices : null;
+    }
+
+    function loadPricesViaJsonp(sheetId, sheetName) {
+      var cbName = '__cmsGvizCb_' + Date.now();
+      var scriptEl = document.createElement('script');
+      var settled = false;
+
+      function cleanup() {
+        if (scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+        try {
+          delete window[cbName];
+        } catch (err) {
+          window[cbName] = undefined;
+        }
+      }
+
+      window[cbName] = function (parsed) {
+        settled = true;
+        cleanup();
+        var sheetPrices = parseGvizTable(parsed);
+        if (sheetPrices) applyCmsPrices(sheetPrices);
+      };
+
+      scriptEl.onerror = function () {
+        if (!settled) {
+          settled = true;
+          cleanup();
+        }
+      };
+
+      scriptEl.src =
+        'https://docs.google.com/spreadsheets/d/' +
+        encodeURIComponent(sheetId.trim()) +
+        '/gviz/tq?tqx=responseHandler:' +
+        cbName +
+        '&sheet=' +
+        encodeURIComponent(sheetName) +
+        '&headers=0&t=' +
+        Date.now();
+      scriptEl.async = true;
+      document.head.appendChild(scriptEl);
+    }
+
     function loadPricesFromGoogleSheet() {
       var sheetId = CMS.SHEET_ID;
       var sheetName = CMS.SHEET_NAME || 'Прайс';
@@ -469,7 +543,7 @@
         encodeURIComponent(sheetId.trim()) +
         '/gviz/tq?tqx=out:json&sheet=' +
         encodeURIComponent(sheetName) +
-        '&t=' +
+        '&headers=0&t=' +
         Date.now();
 
       window
@@ -479,6 +553,9 @@
           return response.text();
         })
         .then(function (rawText) {
+          if (rawText.indexOf('google.visualization.Query.setResponse') === -1) {
+            throw new Error('Sheet is not publicly accessible or returned HTML');
+          }
           var start = rawText.indexOf('{');
           var end = rawText.lastIndexOf('}');
           if (start === -1 || end === -1 || end <= start) {
@@ -486,40 +563,14 @@
           }
 
           var parsed = JSON.parse(rawText.slice(start, end + 1));
-          var rows = parsed && parsed.table && Array.isArray(parsed.table.rows) ? parsed.table.rows : [];
-          var sheetPrices = {};
-
-          rows.forEach(function (row) {
-            var cells = row && Array.isArray(row.c) ? row.c : [];
-            var keyCell = cells[0];
-            var labelCell = cells[1];
-            var priceCell = cells[2];
-
-            var rawKey = keyCell && keyCell.v != null ? String(keyCell.v).trim().toLowerCase() : '';
-            if (!rawKey) return;
-
-            var rawPrice =
-              priceCell && priceCell.v != null
-                ? priceCell.v
-                : priceCell && priceCell.f != null
-                  ? priceCell.f
-                  : '';
-            var numericPrice = parseNumericPrice(rawPrice);
-            if (!isFinite(numericPrice)) return;
-
-            var labelText = labelCell && labelCell.v != null ? String(labelCell.v).trim() : '';
-            sheetPrices[rawKey] = {
-              label: labelText,
-              price: numericPrice
-            };
-          });
-
-          if (Object.keys(sheetPrices).length > 0) {
+          var sheetPrices = parseGvizTable(parsed);
+          if (sheetPrices) {
             applyCmsPrices(sheetPrices);
           }
         })
         .catch(function () {
-          // Остаёмся на FALLBACK_PRICES без сбоев интерфейса
+          // Фолбэк через JSONP на случай CORS-редиректа; при закрытой таблице останутся FALLBACK_PRICES
+          loadPricesViaJsonp(sheetId, sheetName);
         });
     }
 
@@ -621,17 +672,20 @@
       return lines.join('\n');
     }
 
-    function syncMessengerLink() {
-      if (!telegramBtn) return;
-      var prices = calculatePrices();
-      telegramBtn.setAttribute('href', TELEGRAM_BASE_URL + encodeURIComponent(buildCalculationMessage(prices)));
+    function resetSubmitState() {
+      var isMax = state.channel === 'max';
+      if (sendBtnLabel) {
+        sendBtnLabel.textContent = isMax ? 'Получить смету в Max' : 'Получить смету в Telegram';
+      }
+      if (sendStatusEl && defaultStatusText) {
+        sendStatusEl.textContent = defaultStatusText;
+      }
     }
 
     function renderPhonePreview() {
       if (previewPhoneEl) {
         previewPhoneEl.textContent = state.phone || 'не указан (можно дописать в чате)';
       }
-      syncMessengerLink();
     }
 
     function renderChannel() {
@@ -646,8 +700,6 @@
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', String(active));
       });
-
-      syncMessengerLink();
     }
 
     function renderResult() {
@@ -718,6 +770,7 @@
 
       if (isResult) {
         renderResult();
+        resetSubmitState();
         if (stepLabel) stepLabel.textContent = 'Расчёт готов';
         if (stepPercent) stepPercent.textContent = '100%';
         if (progressFill) progressFill.style.width = '100%';
@@ -798,48 +851,58 @@
         focusWithoutScroll(btn);
         state.channel = btn.getAttribute('data-channel') === 'max' ? 'max' : 'telegram';
         renderChannel();
+        if (sendStatusEl && defaultStatusText) {
+          sendStatusEl.textContent = defaultStatusText;
+        }
       });
     });
+
+    function handleLeadSubmit(event) {
+      if (event) event.preventDefault();
+
+      var digits = (state.phone || '').replace(/\D/g, '');
+      if (digits.length < 6) {
+        if (sendStatusEl) {
+          sendStatusEl.textContent = 'Введите номер телефона, чтобы мы отправили расчёт и смету.';
+        }
+        if (phoneInput) focusWithoutScroll(phoneInput);
+        return;
+      }
+
+      var channelName = state.channel === 'max' ? 'Max' : 'Telegram';
+      var sent = sendLeadToWebhook();
+
+      if (sent) {
+        if (sendBtnLabel) {
+          sendBtnLabel.textContent = 'Заявка отправлена ✓';
+        }
+        if (sendStatusEl) {
+          sendStatusEl.textContent =
+            'Заявка успешно отправлена! Расчёт передан менеджеру, ответим вам в ' + channelName + '.';
+        }
+      } else if (sendStatusEl) {
+        sendStatusEl.textContent = 'Не задан WEBHOOK_URL в cms-config.js — заявка не отправлена.';
+      }
+    }
 
     if (phoneInput) {
       var handlePhoneChange = function () {
         state.phone = phoneInput.value.replace(/\s+/g, ' ').trim();
         renderPhonePreview();
-        if (sendStatusEl && defaultStatusText) {
-          sendStatusEl.textContent = defaultStatusText;
-        }
+        resetSubmitState();
       };
       phoneInput.addEventListener('input', handlePhoneChange);
       phoneInput.addEventListener('change', handlePhoneChange);
+      phoneInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          handleLeadSubmit(event);
+        }
+      });
     }
 
     if (telegramBtn) {
-      telegramBtn.addEventListener('click', function (event) {
-        var webhookConfigured = isConfiguredValue(CMS.WEBHOOK_URL);
-
-        if (state.channel === 'max' && webhookConfigured) {
-          event.preventDefault();
-          if (!state.phone) {
-            if (sendStatusEl) {
-              sendStatusEl.textContent = 'Укажите номер телефона, чтобы мы отправили смету в Max.';
-            }
-            if (phoneInput) focusWithoutScroll(phoneInput);
-            return;
-          }
-          sendLeadToWebhook();
-          if (sendStatusEl) {
-            sendStatusEl.textContent = 'Заявка отправлена! Подробная смета скоро придёт в Max.';
-          }
-          return;
-        }
-
-        if (webhookConfigured) {
-          sendLeadToWebhook();
-          if (sendStatusEl) {
-            sendStatusEl.textContent = 'Заявка зафиксирована — открываем мессенджер...';
-          }
-        }
-      });
+      preventFocusJump(telegramBtn);
+      telegramBtn.addEventListener('click', handleLeadSubmit);
     }
 
     if (lengthSlider) {
