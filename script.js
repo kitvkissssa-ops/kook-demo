@@ -1,10 +1,42 @@
 (function () {
   'use strict';
 
-  var BASE_RATE_PER_METER = 45000;
+  var CMS = window.CMS_CONFIG || {};
+  var FALLBACK_PRICES = CMS.FALLBACK_PRICES || {};
+  var BASE_RATE_PER_METER = readFallbackPrice('base_rate', 45000);
+  var RANGE_SPREAD = readFallbackPrice('range_spread', 1.2);
   var TELEGRAM_BASE_URL = 'https://t.me/mars_codex?text=';
   var DEFAULT_BRAND_NAME = 'FORMAT';
   var activeBrandName = DEFAULT_BRAND_NAME;
+
+  function readFallbackPrice(key, defaultVal) {
+    var entry = FALLBACK_PRICES[key];
+    if (entry && typeof entry.price === 'number' && !isNaN(entry.price)) {
+      return entry.price;
+    }
+    return defaultVal;
+  }
+
+  function parseNumericPrice(rawValue) {
+    if (typeof rawValue === 'number') {
+      return isFinite(rawValue) ? rawValue : NaN;
+    }
+    if (typeof rawValue !== 'string') return NaN;
+    var cleaned = rawValue
+      .replace(/\s+/g, '')
+      .replace(/₽|руб\.?/gi, '')
+      .replace(',', '.')
+      .trim();
+    if (!cleaned) return NaN;
+    var num = parseFloat(cleaned);
+    return isFinite(num) ? num : NaN;
+  }
+
+  function isConfiguredValue(val) {
+    if (typeof val !== 'string') return false;
+    var trimmed = val.trim();
+    return Boolean(trimmed) && trimmed.indexOf('ВСТАВЬТЕ_') !== 0;
+  }
 
   function formatNumber(value, separator) {
     var sep = separator || ' ';
@@ -243,15 +275,30 @@
 
     var state = {
       step: 1,
+      shapeKey: 'shape_straight',
       shape: 'Прямая',
-      shapeCoeff: 1.0,
+      shapeValue: readFallbackPrice('shape_straight', 1.0),
       length: 3.5,
+      materialKey: 'material_ldsp',
       material: 'Практичный ЛДСП / Пластик',
-      materialCoeff: 1.0,
+      materialValue: readFallbackPrice('material_ldsp', 1.0),
       gift: 'Мойка в подарок',
       channel: 'telegram',
       phone: ''
     };
+
+    var activePrices = {};
+    Object.keys(FALLBACK_PRICES).forEach(function (key) {
+      var item = FALLBACK_PRICES[key];
+      activePrices[key] = {
+        label: item && item.label ? String(item.label) : '',
+        price: item && typeof item.price === 'number' ? item.price : NaN
+      };
+    });
+
+    var baseRateTextEl = document.getElementById('calc-base-rate-text');
+    var sendStatusEl = document.getElementById('lead-send-status');
+    var defaultStatusText = sendStatusEl ? sendStatusEl.textContent : '';
 
     var quizBody = quizRoot.querySelector('.quiz-body');
     var steps = Array.prototype.slice.call(quizRoot.querySelectorAll('.quiz-step'));
@@ -313,20 +360,220 @@
       return state.length;
     }
 
-    // Базовая сумма 2-го шага: 45 000 ₽ × длина × коэф. планировки
-    function getStep2BasePrice() {
-      var lengthMeters = readCurrentLength();
-      var shapeCoeff = Math.max(1.0, Number(state.shapeCoeff) || 1.0);
-      return Math.round((BASE_RATE_PER_METER * lengthMeters * shapeCoeff) / 1000) * 1000;
+    function applyModifier(baseAmount, priceVal) {
+      var num = Number(priceVal);
+      if (!isFinite(num) || num <= 0) return baseAmount;
+      // Числа >= 100 работают как фиксированная доплата в ₽, числа < 10 — как коэффициент
+      if (num >= 100) {
+        return baseAmount + num;
+      }
+      return baseAmount * Math.max(1.0, num);
     }
 
-    // Единая монотонная формула: итог строится от суммы 2-го шага × коэф. фасадов
+    function formatTierBadge(priceVal) {
+      var num = Number(priceVal);
+      if (!isFinite(num) || num <= 0 || num === 1) return 'Базовая цена';
+      if (num >= 100) {
+        return '+' + formatNumber(num, '\u00A0') + ' ₽';
+      }
+      var pct = Math.round((num - 1) * 100);
+      return pct > 0 ? '+' + pct + '% к базе' : 'Базовая цена';
+    }
+
+    // Базовая сумма 2-го шага: ставка за п.м. × длина с учётом планировки
+    function getStep2BasePrice() {
+      var lengthMeters = readCurrentLength();
+      var baseRate = Math.max(1000, Number(BASE_RATE_PER_METER) || 45000);
+      var rawBase = baseRate * lengthMeters;
+      var withShape = applyModifier(rawBase, state.shapeValue);
+      return Math.round(withShape / 1000) * 1000;
+    }
+
+    // Единая монотонная формула: итог строится от суммы 2-го шага с учётом фасадов
     function calculatePrices() {
       var step2Base = getStep2BasePrice();
-      var materialCoeff = Math.max(1.0, Number(state.materialCoeff) || 1.0);
-      var minPrice = Math.max(step2Base, Math.round((step2Base * materialCoeff) / 1000) * 1000);
-      var maxPrice = Math.round((minPrice * 1.2) / 1000) * 1000;
+      var withMaterial = applyModifier(step2Base, state.materialValue);
+      var minPrice = Math.max(step2Base, Math.round(withMaterial / 1000) * 1000);
+      var spread = Number(RANGE_SPREAD);
+      var multiplier = isFinite(spread) && spread >= 1.0 ? spread : 1.2;
+      var maxPrice = Math.round((minPrice * multiplier) / 1000) * 1000;
       return { step2Base: step2Base, min: minPrice, max: maxPrice };
+    }
+
+    function applyCmsPrices(priceMap) {
+      if (!priceMap || typeof priceMap !== 'object') return;
+
+      Object.keys(priceMap).forEach(function (key) {
+        var incoming = priceMap[key];
+        if (!incoming || !isFinite(incoming.price)) return;
+        activePrices[key] = {
+          label: incoming.label || (activePrices[key] && activePrices[key].label) || '',
+          price: incoming.price
+        };
+      });
+
+      if (activePrices.base_rate && isFinite(activePrices.base_rate.price) && activePrices.base_rate.price > 0) {
+        BASE_RATE_PER_METER = activePrices.base_rate.price;
+        if (baseRateTextEl) {
+          baseRateTextEl.textContent = formatNumber(BASE_RATE_PER_METER, '\u00A0');
+        }
+      }
+
+      if (activePrices.range_spread && isFinite(activePrices.range_spread.price) && activePrices.range_spread.price >= 1.0) {
+        RANGE_SPREAD = activePrices.range_spread.price;
+      }
+
+      quizRoot.querySelectorAll('.option-card[data-price-key]').forEach(function (card) {
+        var key = card.getAttribute('data-price-key');
+        var entry = activePrices[key];
+        if (!entry || !isFinite(entry.price)) return;
+
+        card.setAttribute('data-coeff', String(entry.price));
+
+        if (entry.label) {
+          card.setAttribute('data-value', entry.label);
+          var titleEl = card.querySelector('.option-title');
+          if (titleEl) titleEl.textContent = entry.label;
+        }
+
+        var tierEl = card.querySelector('.option-tier');
+        if (tierEl) {
+          tierEl.textContent = formatTierBadge(entry.price);
+        }
+
+        if (card.classList.contains('is-selected')) {
+          var field = card.getAttribute('data-field');
+          if (field === 'shape') {
+            state.shapeKey = key;
+            state.shape = card.getAttribute('data-value') || state.shape;
+            state.shapeValue = entry.price;
+          } else if (field === 'material') {
+            state.materialKey = key;
+            state.material = card.getAttribute('data-value') || state.material;
+            state.materialValue = entry.price;
+          }
+        }
+      });
+
+      updateSliderVisual();
+      renderResult();
+    }
+
+    function loadPricesFromGoogleSheet() {
+      var sheetId = CMS.SHEET_ID;
+      var sheetName = CMS.SHEET_NAME || 'Прайс';
+      if (!isConfiguredValue(sheetId) || typeof window.fetch !== 'function') return;
+
+      var url =
+        'https://docs.google.com/spreadsheets/d/' +
+        encodeURIComponent(sheetId.trim()) +
+        '/gviz/tq?tqx=out:json&sheet=' +
+        encodeURIComponent(sheetName) +
+        '&t=' +
+        Date.now();
+
+      window
+        .fetch(url, { cache: 'no-store' })
+        .then(function (response) {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.text();
+        })
+        .then(function (rawText) {
+          var start = rawText.indexOf('{');
+          var end = rawText.lastIndexOf('}');
+          if (start === -1 || end === -1 || end <= start) {
+            throw new Error('Invalid gviz payload');
+          }
+
+          var parsed = JSON.parse(rawText.slice(start, end + 1));
+          var rows = parsed && parsed.table && Array.isArray(parsed.table.rows) ? parsed.table.rows : [];
+          var sheetPrices = {};
+
+          rows.forEach(function (row) {
+            var cells = row && Array.isArray(row.c) ? row.c : [];
+            var keyCell = cells[0];
+            var labelCell = cells[1];
+            var priceCell = cells[2];
+
+            var rawKey = keyCell && keyCell.v != null ? String(keyCell.v).trim().toLowerCase() : '';
+            if (!rawKey) return;
+
+            var rawPrice =
+              priceCell && priceCell.v != null
+                ? priceCell.v
+                : priceCell && priceCell.f != null
+                  ? priceCell.f
+                  : '';
+            var numericPrice = parseNumericPrice(rawPrice);
+            if (!isFinite(numericPrice)) return;
+
+            var labelText = labelCell && labelCell.v != null ? String(labelCell.v).trim() : '';
+            sheetPrices[rawKey] = {
+              label: labelText,
+              price: numericPrice
+            };
+          });
+
+          if (Object.keys(sheetPrices).length > 0) {
+            applyCmsPrices(sheetPrices);
+          }
+        })
+        .catch(function () {
+          // Остаёмся на FALLBACK_PRICES без сбоев интерфейса
+        });
+    }
+
+    function sendLeadToWebhook() {
+      var webhookUrl = CMS.WEBHOOK_URL;
+      if (!isConfiguredValue(webhookUrl) || typeof window.fetch !== 'function') {
+        return false;
+      }
+
+      var prices = calculatePrices();
+      var priceText = 'от ' + formatNumber(prices.min, ' ') + ' ₽ до ' + formatNumber(prices.max, ' ') + ' ₽';
+      var channelName = state.channel === 'max' ? 'Max' : 'Telegram';
+      var customStudio = getCustomBrandName();
+      var paramsSummary = [
+        'Планировка: ' + state.shape,
+        'Длина: ' + state.length.toFixed(1) + ' м',
+        'Фасады: ' + state.material,
+        'Подарок: ' + state.gift,
+        'Мессенджер: ' + channelName
+      ].join(' | ');
+
+      var payload = {
+        phone: state.phone || 'Не указан',
+        shape: state.shape,
+        length: state.length.toFixed(1),
+        material: state.material,
+        gift: state.gift,
+        channel: channelName,
+        params: paramsSummary,
+        price: priceText,
+        minPrice: prices.min,
+        maxPrice: prices.max,
+        studio: customStudio || activeBrandName
+      };
+
+      try {
+        window
+          .fetch(webhookUrl.trim(), {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: JSON.stringify(payload),
+            keepalive: true
+          })
+          .catch(function () {
+            // Ошибки сети не блокируют основной сценарий отправки
+          });
+      } catch (err) {
+        return false;
+      }
+
+      return true;
     }
 
     function updateSliderVisual() {
@@ -527,11 +774,15 @@
         card.setAttribute('aria-checked', 'true');
 
         if (field === 'shape') {
+          state.shapeKey = card.getAttribute('data-price-key') || state.shapeKey;
           state.shape = value;
-          state.shapeCoeff = parseFloat(coeffAttr) || 1.0;
+          state.shapeValue = parseNumericPrice(coeffAttr);
+          if (!isFinite(state.shapeValue)) state.shapeValue = 1.0;
         } else if (field === 'material') {
+          state.materialKey = card.getAttribute('data-price-key') || state.materialKey;
           state.material = value;
-          state.materialCoeff = parseFloat(coeffAttr) || 1.0;
+          state.materialValue = parseNumericPrice(coeffAttr);
+          if (!isFinite(state.materialValue)) state.materialValue = 1.0;
         } else if (field === 'gift') {
           state.gift = value;
         }
@@ -554,9 +805,41 @@
       var handlePhoneChange = function () {
         state.phone = phoneInput.value.replace(/\s+/g, ' ').trim();
         renderPhonePreview();
+        if (sendStatusEl && defaultStatusText) {
+          sendStatusEl.textContent = defaultStatusText;
+        }
       };
       phoneInput.addEventListener('input', handlePhoneChange);
       phoneInput.addEventListener('change', handlePhoneChange);
+    }
+
+    if (telegramBtn) {
+      telegramBtn.addEventListener('click', function (event) {
+        var webhookConfigured = isConfiguredValue(CMS.WEBHOOK_URL);
+
+        if (state.channel === 'max' && webhookConfigured) {
+          event.preventDefault();
+          if (!state.phone) {
+            if (sendStatusEl) {
+              sendStatusEl.textContent = 'Укажите номер телефона, чтобы мы отправили смету в Max.';
+            }
+            if (phoneInput) focusWithoutScroll(phoneInput);
+            return;
+          }
+          sendLeadToWebhook();
+          if (sendStatusEl) {
+            sendStatusEl.textContent = 'Заявка отправлена! Подробная смета скоро придёт в Max.';
+          }
+          return;
+        }
+
+        if (webhookConfigured) {
+          sendLeadToWebhook();
+          if (sendStatusEl) {
+            sendStatusEl.textContent = 'Заявка зафиксирована — открываем мессенджер...';
+          }
+        }
+      });
     }
 
     if (lengthSlider) {
@@ -613,20 +896,32 @@
     var prefersReducedMotion =
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    var legacyShapeKeyMap = {
+      'Прямая': 'shape_straight',
+      'Угловая': 'shape_corner',
+      'П-образная': 'shape_u',
+      'С островом': 'shape_island'
+    };
+
     document.querySelectorAll('[data-select-shape]').forEach(function (trigger) {
       trigger.addEventListener('click', function (event) {
         event.preventDefault();
         var targetShape = trigger.getAttribute('data-select-shape');
         if (!targetShape) return;
+        var mappedKey = legacyShapeKeyMap[targetShape] || targetShape;
 
         var shapeCards = quizRoot.querySelectorAll('.option-card[data-field="shape"]');
         shapeCards.forEach(function (card) {
-          var isMatch = card.getAttribute('data-value') === targetShape;
+          var isMatch =
+            card.getAttribute('data-price-key') === mappedKey ||
+            card.getAttribute('data-value') === targetShape;
           card.classList.toggle('is-selected', isMatch);
           card.setAttribute('aria-checked', String(isMatch));
           if (isMatch) {
-            state.shape = targetShape;
-            state.shapeCoeff = parseFloat(card.getAttribute('data-coeff')) || 1.0;
+            state.shapeKey = card.getAttribute('data-price-key') || state.shapeKey;
+            state.shape = card.getAttribute('data-value') || targetShape;
+            state.shapeValue = parseNumericPrice(card.getAttribute('data-coeff'));
+            if (!isFinite(state.shapeValue)) state.shapeValue = 1.0;
           }
         });
 
@@ -642,8 +937,10 @@
       });
     });
 
+    applyCmsPrices(activePrices);
     updateLiveSummary();
     renderStep(1);
+    loadPricesFromGoogleSheet();
   }
 
   /* =========================================================
